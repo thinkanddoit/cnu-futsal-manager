@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { Match, MatchStatus } from '../types'
+import { getMatchEndTime } from '../utils/matchTime'
 
 function docToMatch(id: string, data: Record<string, any>): Match {
   return {
@@ -136,7 +137,7 @@ export async function autoCompleteMatches(): Promise<void> {
   const snap = await getDocs(q)
   const toComplete = snap.docs.filter((d) => {
     const match = docToMatch(d.id, d.data())
-    return new Date(match.date.getTime() + 2 * 60 * 60 * 1000) < now
+    return getMatchEndTime(match.date, match.time) < now
   })
   await Promise.all(toComplete.map((d) => updateMatchStatus(d.id, 'completed')))
 }
