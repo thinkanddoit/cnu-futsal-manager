@@ -10,6 +10,15 @@ import { Match, UserStats } from '../types'
 
 type VotingMatch = Match & { voted: boolean }
 
+function formatTimeRemaining(deadline: Date): string {
+  const diff = deadline.getTime() - Date.now()
+  if (diff <= 0) return '마감됨'
+  const h = Math.floor(diff / 3600000)
+  const m = Math.floor((diff % 3600000) / 60000)
+  if (h > 0) return `${h}시간 ${m}분 남음`
+  return `${m}분 남음`
+}
+
 export default function HomePage() {
   const { appUser } = useAuth()
   const [upcomingMatches, setUpcomingMatches] = useState<Match[]>([])
@@ -29,7 +38,18 @@ export default function HomePage() {
     Promise.all(futureMths.map(({ year, month }) => getMatchesByMonth(year, month))).then((results) => {
       const upcoming = results
         .flat()
-        .filter((m) => m.status !== 'completed' && m.date >= now)
+        .filter((m) => {
+          if (m.status === 'completed') return false
+          const start = (() => {
+            if (!m.time) return m.date
+            const [h, min] = m.time.split(':').map(Number)
+            const d = new Date(m.date)
+            d.setHours(h, min, 0, 0)
+            return d
+          })()
+          const end = new Date(start.getTime() + 2 * 60 * 60 * 1000)
+          return end > now
+        })
         .sort((a, b) => a.date.getTime() - b.date.getTime())
         .slice(0, 5)
       setUpcomingMatches(upcoming)
@@ -104,7 +124,8 @@ export default function HomePage() {
                     <p className="font-medium dark:text-white">
                       {m.date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })}
                     </p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">{m.venue}</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{m.venue || '미정'}</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">경기 후 24시간 · 전원 투표 시 조기 마감</p>
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-yellow-400 text-yellow-900 dark:bg-yellow-500 dark:text-black">
@@ -117,6 +138,11 @@ export default function HomePage() {
                     }`}>
                       {m.voted ? '투표 완료' : '투표 전'}
                     </span>
+                    {m.voteDeadline && (
+                      <span className="text-xs text-yellow-700 dark:text-yellow-400 font-medium">
+                        ⏱ {formatTimeRemaining(m.voteDeadline)}
+                      </span>
+                    )}
                   </div>
                 </Link>
               </li>
@@ -140,17 +166,34 @@ export default function HomePage() {
           <p className="text-gray-400 dark:text-gray-400 text-sm">예정된 경기가 없습니다.</p>
         ) : (
           <ul className="space-y-2">
-            {upcomingMatches.map((m) => (
+            {upcomingMatches.map((m) => {
+              const mStart = (() => {
+                if (!m.time) return m.date
+                const [h, min] = m.time.split(':').map(Number)
+                const d = new Date(m.date)
+                d.setHours(h, min, 0, 0)
+                return d
+              })()
+              const mEnd = new Date(mStart.getTime() + 2 * 60 * 60 * 1000)
+              const nowTs = new Date()
+              const inProgress = nowTs >= mStart && nowTs < mEnd
+              return (
               <li key={m.id}>
-                <Link to={`/match/${m.id}`} className="flex items-center justify-between bg-white dark:bg-gray-800 rounded-lg shadow dark:shadow-none dark:ring-1 dark:ring-gray-700 p-3 hover:shadow-md">
+                <Link to={`/match/${m.id}`} className={`flex items-center justify-between rounded-lg shadow dark:shadow-none dark:ring-1 p-3 hover:shadow-md ${inProgress ? 'bg-orange-50 dark:bg-orange-900/20 dark:ring-orange-700/40 border border-orange-200 dark:border-orange-700/50' : 'bg-white dark:bg-gray-800 dark:ring-gray-700'}`}>
                   <div>
                     <p className="font-medium dark:text-white">
                       {m.date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })}
                     </p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">{m.venue}</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{m.venue || '미정'}</p>
                   </div>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    {inProgress && (
+                      <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-orange-400 text-white">
+                        ⚽ 진행중
+                      </span>
+                    )}
                   {appUser && (
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ${
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
                       attendedMatchIds.has(m.id)
                         ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
                         : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'
@@ -158,9 +201,11 @@ export default function HomePage() {
                       {attendedMatchIds.has(m.id) ? '참석' : '미신청'}
                     </span>
                   )}
+                  </div>
                 </Link>
               </li>
-            ))}
+              )
+            })}
           </ul>
         )}
         <Link to="/schedule" className="text-sm text-red-600 dark:text-amber-400 mt-2 inline-block">전체 일정 보기 →</Link>

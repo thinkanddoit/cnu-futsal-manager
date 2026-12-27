@@ -70,3 +70,10 @@ export interface RankedUser {
   stats: UserStats
   rank: number
 }
+
+export interface Venue {
+  id: string
+  name: string
+  naverMapUrl: string
+  createdAt: Date
+}

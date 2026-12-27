@@ -9,7 +9,8 @@ import { getMomResult } from '../services/momResults'
 import { serverTally } from '../services/stats'
 import { getAllUsers } from '../services/users'
 import { setMatchPhoto, getMatchPhoto } from '../services/photos'
-import { Match, Attendance, AppUser, MomResult, MatchPhoto } from '../types'
+import { getVenues } from '../services/venues'
+import { Match, Attendance, AppUser, MomResult, MatchPhoto, Venue } from '../types'
 import { LoadingSpinner } from '../components/ui/LoadingSpinner'
 
 function docToMatch(id: string, data: Record<string, any>): Match {
@@ -42,6 +43,7 @@ export default function MatchDetailPage() {
   const [loading, setLoading] = useState(true)
   const [showShareReminder, setShowShareReminder] = useState(false)
   const [pendingStatusChange, setPendingStatusChange] = useState<'attending' | 'absent' | null>(null)
+  const [venueInfo, setVenueInfo] = useState<Venue | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -54,16 +56,12 @@ export default function MatchDetailPage() {
       }
       const m = docToMatch(snap.id, snap.data())
       setMatch(m)
-      if (m.voteTallied) {
-        const result = await getMomResult(id)
-        if (result) {
-          setMomResult(result)
-        } else {
-          const fromVotes = await computeMomResultFromVotes(id)
-          if (fromVotes) setMomResult({ matchId: id, ...fromVotes, createdAt: new Date() })
-        }
-      } else {
-        getMomResult(id).then(setMomResult)
+      const result = await getMomResult(id)
+      if (result) {
+        setMomResult(result)
+      } else if (m.voteTallied || (m.voteDeadline && m.voteDeadline < new Date())) {
+        const fromVotes = await computeMomResultFromVotes(id)
+        if (fromVotes) setMomResult({ matchId: id, ...fromVotes, createdAt: new Date() })
       }
       setLoading(false)
     })
@@ -81,12 +79,29 @@ export default function MatchDetailPage() {
     getMyVote(id, appUser.uid).then((v) => setMyVote(v?.votedFor ?? null))
   }, [id, appUser])
 
+  useEffect(() => {
+    if (!match) return
+    getVenues().then((vs) => {
+      setVenueInfo(vs.find((v) => v.name === match.venue) ?? null)
+    })
+  }, [match?.venue])
+
   if (loading) return <LoadingSpinner />
   if (!match) return null
 
   const attending = attendances.filter((a) => a.status === 'attending')
   const myAttendance = attendances.find((a) => a.userId === appUser?.uid)
-  const canChangeAttendance = match.status === 'voting' || match.status === 'confirmed'
+  const matchStart = (() => {
+    if (!match.time) return match.date
+    const [h, m] = match.time.split(':').map(Number)
+    const d = new Date(match.date)
+    d.setHours(h, m, 0, 0)
+    return d
+  })()
+  const matchEnd = new Date(matchStart.getTime() + 2 * 60 * 60 * 1000)
+  const now = new Date()
+  const isInProgress = (match.status === 'voting' || match.status === 'confirmed') && now >= matchStart && now < matchEnd
+  const canChangeAttendance = (match.status === 'voting' || match.status === 'confirmed') && !isInProgress
   const isCompleted = match.status === 'completed'
   const isAttending = attending.some((a) => a.userId === appUser?.uid)
   const isVotingOpen =
@@ -166,7 +181,7 @@ export default function MatchDetailPage() {
 
     window.Kakao.Share.sendDefault({
       objectType: 'text',
-      text: `⚽ CNU 풋살 경기 안내${changeLine}\n\n📅 ${match!.date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}${match!.time ? ' ' + match!.time : ''}\n📍 ${match!.venue}\n👥 참석 (${attending.length}명): ${attendingNames}`,
+      text: `⚽ CNU 풋살 경기 안내${changeLine}\n\n📅 ${match!.date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })} ${match!.time || '미정'}\n📍 ${match!.venue || '미정'}\n👥 참석 (${attending.length}명): ${attendingNames}`,
       link: { mobileWebUrl: window.location.href, webUrl: window.location.href },
     })
   }
@@ -208,12 +223,6 @@ export default function MatchDetailPage() {
             >
               📤 카카오톡 단체방에 지금 공유하기
             </button>
-            <button
-              onClick={() => setShowShareReminder(false)}
-              className="w-full text-sm text-gray-400 dark:text-gray-500 py-1"
-            >
-              나중에 하기
-            </button>
           </div>
         </div>
       )}
@@ -252,13 +261,32 @@ export default function MatchDetailPage() {
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow dark:shadow-none dark:ring-1 dark:ring-gray-700 p-4">
           <h1 className="text-xl font-bold dark:text-white">
             {match.date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}
-            {match.time && <span className="text-base font-normal text-gray-500 dark:text-gray-400 ml-2">{match.time}</span>}
+            <span className="text-base font-normal text-gray-500 dark:text-gray-400 ml-2">{match.time || '미정'}</span>
           </h1>
-          <p className="text-gray-500 dark:text-gray-400">{match.venue}</p>
+          <div className="flex items-center gap-2">
+            <p className="text-gray-500 dark:text-gray-400">{match.venue || '미정'}</p>
+            {venueInfo?.naverMapUrl && (
+              <a
+                href={venueInfo.naverMapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold px-2 py-0.5 rounded-full bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400"
+              >
+                지도 보기
+              </a>
+            )}
+          </div>
           <p className="text-sm mt-1 dark:text-gray-300">
             {isCompleted ? '참석' : '참석 예정'}: <strong>{attending.length}명</strong>
           </p>
         </div>
+
+        {/* 경기 진행 중 안내 */}
+        {isInProgress && (
+          <div className="w-full bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-700/50 rounded-lg py-3 px-4 text-center">
+            <p className="text-sm font-semibold text-orange-600 dark:text-orange-400">⚽ 경기 진행 중 — 참석 변경 불가</p>
+          </div>
+        )}
 
         {/* 참석 변경 버튼 */}
         {canChangeAttendance && (
@@ -295,6 +323,23 @@ export default function MatchDetailPage() {
             {momResult.first.length > 0 && <p className="text-sm mb-1 dark:text-gray-300"><span className="mr-1">🥇</span>{momResult.first.map((uid) => memberMap[uid]?.name ?? uid).join(', ')}</p>}
             {momResult.second.length > 0 && <p className="text-sm mb-1 dark:text-gray-300"><span className="mr-1">🥈</span>{momResult.second.map((uid) => memberMap[uid]?.name ?? uid).join(', ')}</p>}
             {momResult.third.length > 0 && <p className="text-sm dark:text-gray-300"><span className="mr-1">🥉</span>{momResult.third.map((uid) => memberMap[uid]?.name ?? uid).join(', ')}</p>}
+          </div>
+        )}
+
+        {/* MOM 투표 안내 */}
+        {isVotingOpen && match.voteDeadline && (
+          <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700/50 rounded-lg p-3 text-sm">
+            <p className="font-semibold text-yellow-800 dark:text-yellow-300 mb-1">MOM 투표 진행 중</p>
+            <p className="text-yellow-700 dark:text-yellow-400">
+              ⏱ 마감까지 {(() => {
+                const diff = match.voteDeadline.getTime() - Date.now()
+                if (diff <= 0) return '마감됨'
+                const h = Math.floor(diff / 3600000)
+                const m = Math.floor((diff % 3600000) / 60000)
+                return h > 0 ? `${h}시간 ${m}분` : `${m}분`
+              })()}
+            </p>
+            <p className="text-xs text-yellow-600 dark:text-yellow-500 mt-1">경기 종료 후 24시간 동안 진행 · 참석자 전원 투표 시 조기 마감</p>
           </div>
         )}
 

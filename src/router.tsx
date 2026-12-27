@@ -12,6 +12,7 @@ import ChangePasswordPage from './pages/ChangePasswordPage'
 import AdminHomePage from './pages/admin/AdminHomePage'
 import AdminMatchesPage from './pages/admin/AdminMatchesPage'
 import AdminMembersPage from './pages/admin/AdminMembersPage'
+import AdminVenuesPage from './pages/admin/AdminVenuesPage'
 
 export const router = createBrowserRouter([
   {
@@ -42,6 +43,10 @@ export const router = createBrowserRouter([
       {
         path: '/admin/members',
         element: <ProtectedRoute requiredRole="admin"><AdminMembersPage /></ProtectedRoute>,
+      },
+      {
+        path: '/admin/venues',
+        element: <ProtectedRoute requiredRole="admin"><AdminVenuesPage /></ProtectedRoute>,
       },
     ],
   },

@@ -69,14 +69,24 @@ export async function calculateAllStats(): Promise<UserStats[]> {
     getDocs(query(collection(db, 'attendances'), where('status', '==', 'attending'))),
   ])
 
+  const now = new Date()
   const completedMatchIds = new Set(matchSnap.docs.map((d) => d.id))
+  // voteTallied이거나 투표 마감이 지난 경기도 집계 대상에 포함
   const talliedMatchIds = new Set(
-    matchSnap.docs.filter((d) => d.data().voteTallied === true).map((d) => d.id)
+    matchSnap.docs
+      .filter((d) => {
+        const data = d.data()
+        return data.voteTallied === true || (data.voteDeadline && data.voteDeadline.toDate() < now)
+      })
+      .map((d) => d.id)
   )
   // 위자드로 수동 등록한 경기(voteDeadline 없음)는 voteTallied 없어도 결과 허용
   const resultsAllowedMatchIds = new Set(
     matchSnap.docs
-      .filter((d) => d.data().voteTallied === true || !d.data().voteDeadline)
+      .filter((d) => {
+        const data = d.data()
+        return data.voteTallied === true || !data.voteDeadline || data.voteDeadline.toDate() < now
+      })
       .map((d) => d.id)
   )
 

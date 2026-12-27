@@ -141,18 +141,3 @@ export async function autoCompleteMatches(): Promise<void> {
   })
   await Promise.all(toComplete.map((d) => updateMatchStatus(d.id, 'completed')))
 }
-
-export function getNextMonthMondays(): Date[] {
-  const now = new Date()
-  const year = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear()
-  const month = (now.getMonth() + 1) % 12
-
-  const mondays: Date[] = []
-  const d = new Date(year, month, 1)
-  while (d.getDay() !== 1) d.setDate(d.getDate() + 1)
-  while (d.getMonth() === month) {
-    mondays.push(new Date(d))
-    d.setDate(d.getDate() + 7)
-  }
-  return mondays
-}

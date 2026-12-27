@@ -87,7 +87,7 @@ export default function SchedulePage() {
                         month: 'long', day: 'numeric', weekday: 'short',
                       })}
                     </p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">{match.venue}</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{match.venue || '미정'}</p>
                   </div>
                   <span className={`text-xs font-medium px-2 py-1 rounded-full ${STATUS_COLOR[getStatusKey(match)]}`}>
                     {getStatusLabel(match)}

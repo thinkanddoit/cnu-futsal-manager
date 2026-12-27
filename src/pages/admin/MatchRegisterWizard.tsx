@@ -4,8 +4,11 @@ import { db } from '../../firebase'
 import { useAuth } from '../../hooks/useAuth'
 import { getAllUsers, getOrCreateGuestUser } from '../../services/users'
 import { createMatch, getAllMatches } from '../../services/matches'
+import { getVenues } from '../../services/venues'
+import { Venue } from '../../types'
 import { saveMatchAttendances, getAttendancesForMatch, setAttendance } from '../../services/attendances'
 import { saveMomResult, getMomResult } from '../../services/momResults'
+import { calculateAllStats } from '../../services/userStats'
 import { isMatchInPast } from '../../utils/matchTime'
 import { AppUser, Match } from '../../types'
 
@@ -32,7 +35,7 @@ export default function MatchRegisterWizard({ onClose, onComplete, editMatch }: 
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [members, setMembers] = useState<AppUser[]>([])
   const [timeHistory, setTimeHistory] = useState<string[]>([])
-  const [venueHistory, setVenueHistory] = useState<string[]>([])
+  const [venues, setVenues] = useState<Venue[]>([])
   const [basicInfo, setBasicInfo] = useState<BasicInfo>(() => {
     if (editMatch) {
       const d = editMatch.date
@@ -58,16 +61,20 @@ export default function MatchRegisterWizard({ onClose, onComplete, editMatch }: 
     Promise.all([
       getAllUsers(),
       getAllMatches(),
+      getVenues(),
+      calculateAllStats(),
       editMatch ? getAttendancesForMatch(editMatch.id) : Promise.resolve([]),
       editMatch ? getMomResult(editMatch.id) : Promise.resolve(null),
-    ]).then(([users, matches, attendances, momResult]) => {
-      const memberUsers = users.filter((u) => u.role === 'member' || u.role === 'admin')
+    ]).then(([users, matches, venueList, stats, attendances, momResult]) => {
+      const statsMap = Object.fromEntries(stats.map((s) => [s.userId, s]))
+      const memberUsers = users
+        .filter((u) => u.role === 'member' || u.role === 'admin')
+        .sort((a, b) => (statsMap[b.uid]?.attendanceCount ?? 0) - (statsMap[a.uid]?.attendanceCount ?? 0))
       setMembers(memberUsers)
 
       const times = [...new Set(matches.map((m) => m.time).filter(Boolean))]
-      const venues = [...new Set(matches.map((m) => m.venue).filter(Boolean))]
       setTimeHistory(times)
-      setVenueHistory(venues)
+      setVenues(venueList)
 
       if (editMatch && attendances.length > 0) {
         const attendingUids = attendances
@@ -142,8 +149,11 @@ export default function MatchRegisterWizard({ onClose, onComplete, editMatch }: 
     setSubmitting(true)
     try {
       const [year, month, day] = basicInfo.date.split('-').map(Number)
-      const [hour, minute] = basicInfo.time.split(':').map(Number)
-      const matchDate = new Date(year, month - 1, day, hour, minute)
+      const matchDate = new Date(year, month - 1, day)
+      if (basicInfo.time) {
+        const [hour, minute] = basicInfo.time.split(':').map(Number)
+        matchDate.setHours(hour, minute, 0, 0)
+      }
       const status = isPast ? 'completed' : 'confirmed'
 
       const matchId = await createMatch(matchDate, basicInfo.time, basicInfo.venue, appUser.uid, status)
@@ -207,7 +217,7 @@ export default function MatchRegisterWizard({ onClose, onComplete, editMatch }: 
     }
   }
 
-  const step1Valid = basicInfo.date && basicInfo.time && basicInfo.venue.trim()
+  const step1Valid = !!basicInfo.date
   const step2Valid = totalCount > 0
 
   return (
@@ -280,29 +290,33 @@ export default function MatchRegisterWizard({ onClose, onComplete, editMatch }: 
               </div>
               <div>
                 <label className="text-sm font-medium text-gray-700 dark:text-gray-200 block mb-1">경기장</label>
-                <input
-                  type="text"
-                  placeholder="예: CNU 실내 체육관"
-                  value={basicInfo.venue}
-                  onChange={(e) => setBasicInfo((p) => ({ ...p, venue: e.target.value }))}
-                  className="w-full border dark:border-gray-600 rounded-lg px-3 py-2.5 text-sm dark:bg-gray-700 dark:text-white dark:placeholder-gray-400"
-                />
-                {venueHistory.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    {venueHistory.map((v) => (
+                {venues.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {venues.map((v) => (
                       <button
-                        key={v}
-                        onClick={() => setBasicInfo((p) => ({ ...p, venue: v }))}
+                        key={v.id}
+                        onClick={() => setBasicInfo((p) => ({ ...p, venue: v.name }))}
                         className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-                          basicInfo.venue === v
+                          basicInfo.venue === v.name
                             ? 'bg-blue-900 dark:bg-amber-500 text-white border-blue-900 dark:border-amber-500'
                             : 'bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600'
                         }`}
                       >
-                        {v}
+                        {v.name}
                       </button>
                     ))}
                   </div>
+                ) : (
+                  <input
+                    type="text"
+                    placeholder="예: CNU 실내 체육관"
+                    value={basicInfo.venue}
+                    onChange={(e) => setBasicInfo((p) => ({ ...p, venue: e.target.value }))}
+                    className="w-full border dark:border-gray-600 rounded-lg px-3 py-2.5 text-sm dark:bg-gray-700 dark:text-white dark:placeholder-gray-400"
+                  />
+                )}
+                {basicInfo.venue && (
+                  <p className="text-xs text-blue-700 dark:text-amber-400 mt-1.5 font-medium">선택됨: {basicInfo.venue}</p>
                 )}
               </div>
             </div>

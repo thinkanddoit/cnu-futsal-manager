@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useAuth } from '../../hooks/useAuth'
 import {
   subscribeToMatches,
-  createMatch,
   updateMatchStatus,
   deleteMatch,
-  getNextMonthMondays,
 } from '../../services/matches'
 import { Match, MatchStatus } from '../../types'
 import MatchRegisterWizard from './MatchRegisterWizard'
@@ -26,10 +23,7 @@ const STATUS_ACTIONS: Partial<Record<MatchStatus, { next: MatchStatus; label: st
 }
 
 export default function AdminMatchesPage() {
-  const { appUser } = useAuth()
   const [matches, setMatches] = useState<Match[]>([])
-  const [venue, setVenue] = useState('')
-  const [creating, setCreating] = useState(false)
   const [showWizard, setShowWizard] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Match | null>(null)
   const [editMatch, setEditMatch] = useState<Match | null>(null)
@@ -40,17 +34,6 @@ export default function AdminMatchesPage() {
   useEffect(() => {
     return subscribeToMatches(setMatches)
   }, [])
-
-  async function handleCreateNextMonthMatches() {
-    if (!appUser || !venue.trim()) return
-    setCreating(true)
-    const mondays = getNextMonthMondays()
-    for (const date of mondays) {
-      await createMatch(date, '', venue.trim(), appUser.uid)
-    }
-    setVenue('')
-    setCreating(false)
-  }
 
   async function handleStatusChange(matchId: string, next: MatchStatus) {
     await updateMatchStatus(matchId, next)
@@ -115,24 +98,6 @@ export default function AdminMatchesPage() {
           </button>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow dark:shadow-none dark:ring-1 dark:ring-gray-700 p-4 space-y-3">
-          <h2 className="font-semibold text-sm text-gray-600 dark:text-gray-300">다음 달 경기 일괄 생성</h2>
-          <input
-            type="text"
-            placeholder="경기장 이름"
-            value={venue}
-            onChange={(e) => setVenue(e.target.value)}
-            className="w-full border dark:border-gray-600 rounded px-3 py-2 text-sm dark:bg-gray-700 dark:text-white dark:placeholder-gray-400"
-          />
-          <button
-            onClick={handleCreateNextMonthMatches}
-            disabled={!venue.trim() || creating}
-            className="w-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded py-2 text-sm font-semibold disabled:opacity-50"
-          >
-            {creating ? '생성 중...' : '월요일 경기 일괄 생성'}
-          </button>
-        </div>
-
         <div className="flex items-center justify-between">
           <button
             onClick={() => {
@@ -166,10 +131,10 @@ export default function AdminMatchesPage() {
             <li key={match.id} className="bg-white dark:bg-gray-800 rounded-lg shadow dark:shadow-none dark:ring-1 dark:ring-gray-700 p-4">
               <p className="font-semibold dark:text-white">
                 {match.date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })}
-                {match.time && <span className="text-gray-500 dark:text-gray-400 font-normal ml-1">{match.time}</span>}
+                <span className="text-gray-500 dark:text-gray-400 font-normal ml-1">{match.time || '미정'}</span>
               </p>
               <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
-                {match.venue} · <span className="font-medium">{STATUS_LABELS[match.status]}</span>
+                {match.venue || '미정'} · <span className="font-medium">{STATUS_LABELS[match.status]}</span>
               </p>
               <div className="flex gap-2 flex-wrap">
                 <button
