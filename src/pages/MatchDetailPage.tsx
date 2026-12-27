@@ -10,6 +10,7 @@ import { serverTally } from '../services/stats'
 import { getAllUsers } from '../services/users'
 import { setMatchPhoto, getMatchPhoto } from '../services/photos'
 import { getVenues } from '../services/venues'
+import { isMomVoteClosed } from '../utils/momVoteStatus'
 import { Match, Attendance, AppUser, MomResult, MatchPhoto, Venue } from '../types'
 import { LoadingSpinner } from '../components/ui/LoadingSpinner'
 
@@ -59,7 +60,7 @@ export default function MatchDetailPage() {
       const result = await getMomResult(id)
       if (result) {
         setMomResult(result)
-      } else if (m.voteTallied || (m.voteDeadline && m.voteDeadline < new Date())) {
+      } else if (isMomVoteClosed(m)) {
         const fromVotes = await computeMomResultFromVotes(id)
         if (fromVotes) setMomResult({ matchId: id, ...fromVotes, createdAt: new Date() })
       }

@@ -7,6 +7,7 @@ import { calculateUserStats } from '../services/userStats'
 import { getUserAttendances } from '../services/attendances'
 import { getAllMatches } from '../services/matches'
 import { computeMomResultFromVotes } from '../services/votes'
+import { isMomVoteClosed } from '../utils/momVoteStatus'
 import { UserStats, Attendance, Match } from '../types'
 import { signOut } from '../services/auth'
 
@@ -56,9 +57,9 @@ export default function MyPage() {
         else if (data.third?.includes(uid)) result[mid] = 3
       }
 
-      // mvpResults 없는 집계완료 경기는 투표에서 계산
+      // mvpResults 없는 투표 마감 경기는 투표에서 계산
       const talliedWithoutResults = rows.filter(
-        (a) => a.match?.voteTallied && !coveredByResults.has(a.matchId)
+        (a) => a.match && isMomVoteClosed(a.match) && !coveredByResults.has(a.matchId)
       )
       await Promise.all(talliedWithoutResults.map(async (a) => {
         const vr = await computeMomResultFromVotes(a.matchId)
